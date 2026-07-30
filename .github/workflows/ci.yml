@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    name: test (std)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.75
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo fmt --check
+        run: cargo fmt --all -- --check
+      - name: cargo clippy
+        run: cargo clippy --all-targets --features std -- -D warnings
+      - name: cargo clippy (defmt)
+        run: cargo clippy --all-targets --features std,defmt -- -D warnings
+      - name: cargo test
+        run: cargo test --features std
+
+  no-std-build:
+    name: build (no_std, thumbv7em-none-eabihf)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.75
+        with:
+          targets: thumbv7em-none-eabihf
+      - uses: Swatinem/rust-cache@v2
+      - name: cargo build --no-default-features
+        run: cargo build --no-default-features --target thumbv7em-none-eabihf
+      - name: cargo build --no-default-features --features defmt
+        run: cargo build --no-default-features --features defmt --target thumbv7em-none-eabihf

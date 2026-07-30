@@ -1,0 +1,42 @@
+[package]
+name = "tpt-e-link"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "Transport-agnostic, no_std, zero-alloc protocol crate shared between TPT Embedded Edge hosts and devices."
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/tpt-solutions/tpt-e-link"
+keywords = ["embedded", "no-std", "protocol", "iot", "postcard"]
+categories = ["embedded", "no-std", "network-programming"]
+readme = "README.md"
+
+[dependencies]
+serde = { version = "1", default-features = false, features = ["derive"] }
+postcard = "1"
+heapless = { version = "0.8", features = ["serde"] }
+crc = "3"
+defmt = { version = "0.3", optional = true }
+
+[dev-dependencies]
+pollster = "1"
+proptest = "1"
+
+[features]
+default = []
+std = []
+defmt = ["dep:defmt", "heapless/defmt-03"]
+
+[[example]]
+name = "loopback"
+required-features = ["std"]
+
+[package.metadata.docs.rs]
+features = ["std", "defmt"]
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+lto = true
+opt-level = "z"
+panic = "abort"
