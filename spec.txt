@@ -1,0 +1,64 @@
+Design Document: tpt-e-link
+Project: TPT Embedded Link (Protocol & Transport Layer)
+Status: Draft / Phase 1
+Target Audience: Protocol Designers, Host Developers (BaseStation), Device Developers (Node)
+1. Executive Summary
+tpt-e-link is the foundational, transport-agnostic communication protocol for the TPT Embedded Edge Ecosystem. It serves as the single source of truth for how hosts (like tpt-basestation) and devices (like tpt-e-node) communicate.
+It is designed to be strictly typed, no_std compatible, and deterministic, ensuring that the host and device can never fall out of sync regarding the "language" they speak.
+2. Goals and Non-Goals
+Goals:
+Zero-Desync Guarantee: By sharing this exact crate between host and device, protocol changes cause compile-time errors rather than runtime bugs.
+Transport Agnostic: Define what is being sent, not how. The protocol must work seamlessly over UART, BLE, TCP, or WebSockets without changing the core logic.
+no_std & Zero-Allocation: The core serialization and parsing logic must run on bare-metal microcontrollers with <64KB RAM, avoiding heap allocations where possible.
+Mock-First: Provide a pure-Rust mock transport layer so the entire protocol can be tested in CI/CD without physical hardware.
+Non-Goals:
+Hardware Initialization: tpt-e-link does not know what a GPIO pin or a UART peripheral is. That is the job of tpt-e-node.
+Cloud Connectivity: This is strictly a local, peer-to-peer protocol.
+3. Core Architecture
+A. The Transport Abstraction (LinkTransport)
+The protocol does not read/write directly to hardware. Instead, it relies on an asynchronous trait:
+#[async_trait]
+pub trait LinkTransport {
+    async fn read_exact(&mut self, buf: &mut [u8]) -> Result<(), LinkError>;
+    async fn write_all(&mut self, buf: &[u8]) -> Result<(), LinkError>;
+}
+Implementations of this trait live in tpt-e-node (for hardware) and in mock binaries (for testing).
+B. Frame & Serialization Layer
+To ensure deterministic parsing over noisy serial lines or fragmented BLE packets, tpt-e-link uses a strict framing mechanism:
+Magic Bytes: 0xAA 0x55 (Start of Frame)
+Length Prefix: 2-byte payload length.
+Message Type: 1-byte enum discriminator.
+Payload: Serialized using postcard (a no_std compatible, zero-allocation binary format).
+CRC32: 4-byte checksum for data integrity.
+C. The Message Envelope (LinkMessage)
+All communication is wrapped in a unified enum:
+pub enum LinkMessage {
+    // Device -> Host
+    Handshake(DeviceManifest),
+    Telemetry(TelemetryFrame),
+    Log(LogLine),
+    
+    // Host -> Device
+    Command(CommandPayload),
+    Ack(AckPayload),
+    
+    // Bidirectional
+    Heartbeat,
+}
+D. The Capability Manifest (DeviceManifest)
+The most critical struct in the ecosystem. Broadcasted by the device on boot.
+pub struct DeviceManifest {
+    pub device_id: [u8; 8],
+    pub firmware_version: semver::Version,
+    pub architecture: Arch, // e.g., Esp32Xtensa, RiscV32
+    pub capabilities: Vec<Capability>, // e.g., [LittleFS, OTA, BLE_Provision]
+}
+
+When tpt-basestation receives this, it dynamically unlocks UI cards based on the capabilities array.
+4. Integration Points
+tpt-basestation: Depends on tpt-e-link to deserialize incoming bytes from physical devices (via serial/BLE) or mock devices (via WebSocket) into LinkMessage enums.
+tpt-e-node: Depends on tpt-e-link to serialize its internal state and commands into bytes to push out over its LinkTransport implementation.
+5. Implementation Roadmap
+Phase 1: Define LinkMessage, DeviceManifest, and postcard serialization. Write unit tests for byte-level determinism.
+Phase 2: Implement the LinkTransport trait and a local TCP/WebSocket mock transport for host-side testing.
+Phase 3: Implement the framing layer (Magic bytes, length, CRC) to handle partial reads and noisy physical connections.
